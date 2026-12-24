@@ -97,6 +97,7 @@ function coralColor(pct) {
   var t = Math.max(0, Math.min(1, (1 - pct) / 0.4)), a = [95, 155, 34], b = [217, 98, 43];
   return 'rgb(' + a.map(function (v, i) { return Math.round(v + (b[i] - v) * t); }).join(',') + ')';
 }
+var groundOff = 0, TILE = 400;
 var g = null, diedAt = 0, justUnlocked = [], isNewBest = false;
 
 function newCoral(x) {
@@ -114,6 +115,7 @@ function step(dt) {
   if (g.mode === 'over') { g.v = v; g.y = Math.min(y, 736); return; }
   if (g.mode !== 'playing') return;
   var far = Math.max.apply(null, g.corals.map(function (c) { return c.x; }));
+  groundOff += SPEED * dt;
   var score = g.score;
   g.corals = g.corals.map(function (c) {
     var n = { x: c.x - SPEED * dt, top: c.top, gap: c.gap, pct: c.pct, passed: c.passed };
@@ -193,17 +195,24 @@ var BG = ['#15608F', '#124F7C', '#0F3E69', '#0C2F55', '#0A2444'];
 var bgNow = [21, 96, 143], bgTarget = bgNow;
 function hexRGB(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 
-function seabed() {
+function seabedTile() {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   var branch = function (x, c, w, d) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, 784); ctx.lineTo(x, 784 - d); ctx.moveTo(x, 784 - d * 0.5); ctx.lineTo(x - 14, 784 - d * 0.5 - 16); ctx.moveTo(x, 784 - d * 0.7); ctx.lineTo(x + 14, 784 - d * 0.7 - 16); ctx.stroke(); };
   branch(40, '#7FD1FF', 9, 48); branch(300, '#7FD1FF', 9, 54); branch(120, '#FFD45C', 7, 36); branch(76, '#6BD49A', 8, 36);
   var dome = function (cx, r, c, c2) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, 784, r, Math.PI, 0); ctx.fill(); ctx.strokeStyle = c2; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, 780, r * 0.66, Math.PI, 0); ctx.stroke(); };
   dome(200, 30, '#2FB8A6', '#1B8A7A'); dome(366, 26, '#E8B93C', '#B88A1E'); dome(254, 18, '#4FA3E0', '#2F78B8');
-  ctx.fillStyle = '#F2D58A'; ctx.beginPath(); ctx.moveTo(0, 778); ctx.quadraticCurveTo(50, 762, 100, 778); ctx.quadraticCurveTo(150, 794, 200, 778); ctx.quadraticCurveTo(250, 762, 300, 778); ctx.quadraticCurveTo(350, 794, 390, 774); ctx.lineTo(390, 844); ctx.lineTo(0, 844); ctx.fill();
+  ctx.fillStyle = '#F2D58A'; ctx.beginPath(); ctx.moveTo(0, 778); ctx.quadraticCurveTo(50, 762, 100, 778); ctx.quadraticCurveTo(150, 794, 200, 778); ctx.quadraticCurveTo(250, 762, 300, 778); ctx.quadraticCurveTo(350, 794, 400, 778); ctx.lineTo(401, 844); ctx.lineTo(0, 844); ctx.fill();
   ctx.fillStyle = '#D9B765';
   [[44, 808, 5], [150, 822, 4], [262, 804, 6], [346, 826, 4]].forEach(function (d) { ctx.beginPath(); ctx.arc(d[0], d[1], d[2], 0, 7); ctx.fill(); });
 }
 
+function scrolled(speedMul, fn) {
+  var o = (groundOff * speedMul) % TILE;
+  for (var k = 0; k < 2; k++) { ctx.save(); ctx.translate(-o + k * TILE, 0); fn(); ctx.restore(); }
+}
+function farWave() {
+  ctx.fillStyle = '#0E4368'; ctx.beginPath(); ctx.moveTo(0, 730); ctx.quadraticCurveTo(100, 690, 200, 730); ctx.quadraticCurveTo(300, 770, 400, 730); ctx.lineTo(401, 844); ctx.lineTo(0, 844); ctx.fill();
+}
 function draw() {
   var d = Math.min(4, Math.floor(g.score / 10)); bgTarget = hexRGB(BG[d]);
   for (var i = 0; i < 3; i++) bgNow[i] += (bgTarget[i] - bgNow[i]) * 0.03;
@@ -215,10 +224,10 @@ function draw() {
 
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   [[52, 560, 9], [70, 528, 5], [330, 180, 11], [200, 690, 7]].forEach(function (b) { ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 7); ctx.fill(); });
-  ctx.fillStyle = '#0E4368'; ctx.beginPath(); ctx.moveTo(0, 730); ctx.quadraticCurveTo(60, 690, 120, 730); ctx.quadraticCurveTo(185, 770, 250, 722); ctx.quadraticCurveTo(320, 674, 390, 712); ctx.lineTo(390, 844); ctx.lineTo(0, 844); ctx.fill();
+  scrolled(0.4, farWave);
 
   g.corals.forEach(function (c) { column(c.x, c.top, c.top + c.gap, coralColor(c.pct)); });
-  seabed();
+  scrolled(1, seabedTile);
 
   var tilt = g.mode === 'over' ? 110 : Math.max(-18, Math.min(30, g.v / 18));
   drawSwimmer(pick, 100 + 36, g.y + 24, tilt, g.mode === 'over', 0.8);
@@ -278,5 +287,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__bloop = { level: levelFor, state: function () { return { mode: g.mode, score: g.score, y: g.y, corals: g.corals, best: best }; }, tap: function () { tapAt(-1, -1); } };
+window.__bloop = { ground: function () { return groundOff; }, level: levelFor, state: function () { return { mode: g.mode, score: g.score, y: g.y, corals: g.corals, best: best }; }, tap: function () { tapAt(-1, -1); } };
 })();
