@@ -85,11 +85,26 @@ function drawSwimmer(id, x, y, rot, dead, sc) {
 
 // ---------- game state ----------
 var GAP = 210, SPEED = 150, GRAV = 1400, KICK = 430, CX = 136, GROUND = 778;
+// difficulty: gap = GAP * level. Each block of 10 corals has its own level; the cycle repeats.
+var LEVELS = [1, 0.8, 0.9, 0.7, 0.8, 0.6], BLOCK = 10, EASE = 3, spawned = 0;
+function levelFor(n) {
+  var b = Math.floor(n / BLOCK), cur = LEVELS[b % LEVELS.length];
+  if (b === 0) return cur;
+  var prev = LEVELS[(b - 1) % LEVELS.length], t = Math.min(1, ((n % BLOCK) + 1) / EASE);
+  return prev + (cur - prev) * t;
+}
+function coralColor(pct) {
+  var t = Math.max(0, Math.min(1, (1 - pct) / 0.4)), a = [95, 155, 34], b = [217, 98, 43];
+  return 'rgb(' + a.map(function (v, i) { return Math.round(v + (b[i] - v) * t); }).join(',') + ')';
+}
 var g = null, diedAt = 0, justUnlocked = [], isNewBest = false;
 
-function newCoral(x) { return { x: x, top: 110 + Math.random() * (540 - GAP), passed: false }; }
+function newCoral(x) {
+  var pct = levelFor(spawned++), gap = Math.round(GAP * pct);
+  return { x: x, top: 110 + Math.random() * (540 - gap), gap: gap, pct: pct, passed: false };
+}
 function fresh() {
-  justUnlocked = []; isNewBest = false;
+  justUnlocked = []; isNewBest = false; spawned = 0;
   g = { mode: 'ready', y: 360, v: 0, score: 0, corals: [0, 1, 2].map(function (i) { return newCoral(470 + i * 240); }) };
 }
 fresh();
@@ -101,14 +116,14 @@ function step(dt) {
   var far = Math.max.apply(null, g.corals.map(function (c) { return c.x; }));
   var score = g.score;
   g.corals = g.corals.map(function (c) {
-    var n = { x: c.x - SPEED * dt, top: c.top, passed: c.passed };
+    var n = { x: c.x - SPEED * dt, top: c.top, gap: c.gap, pct: c.pct, passed: c.passed };
     if (!n.passed && n.x + 36 < CX) { n.passed = true; score += 1; }
     return n.x < -90 ? newCoral(far + 240 - SPEED * dt) : n;
   });
   var cy = y + 24;
   var hit = cy + 20 > GROUND || g.corals.some(function (c) {
     var dx = CX - (c.x + 36);
-    var above = cy - Math.min(cy, c.top - 36), below = cy - Math.max(cy, c.top + GAP + 36);
+    var above = cy - Math.min(cy, c.top - 36), below = cy - Math.max(cy, c.top + c.gap + 36);
     return Math.hypot(dx, above) < 55 || Math.hypot(dx, below) < 55;
   });
   g.v = v; g.y = Math.min(y, 736); g.score = score;
@@ -160,9 +175,9 @@ function text(t, x, y, size, color, weight, align) {
   ctx.font = (weight || 700) + ' ' + size + 'px ' + FONT; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(t, x, y);
 }
-function column(x, top, bot) {
+function column(x, top, bot, color) {
   // x = left edge; draws top column ending at `top` and bottom column from `bot`
-  ctx.fillStyle = '#5F9B22';
+  ctx.fillStyle = color;
   rr(x, -40, 72, top + 40, 36); ctx.fill();
   rr(x, bot, 72, 830 - bot, 36); ctx.fill();
   [[x, top - 93], [x + 72, top - 167]].forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 13, 0, 7); ctx.fill(); });
@@ -202,7 +217,7 @@ function draw() {
   [[52, 560, 9], [70, 528, 5], [330, 180, 11], [200, 690, 7]].forEach(function (b) { ctx.beginPath(); ctx.arc(b[0], b[1], b[2], 0, 7); ctx.fill(); });
   ctx.fillStyle = '#0E4368'; ctx.beginPath(); ctx.moveTo(0, 730); ctx.quadraticCurveTo(60, 690, 120, 730); ctx.quadraticCurveTo(185, 770, 250, 722); ctx.quadraticCurveTo(320, 674, 390, 712); ctx.lineTo(390, 844); ctx.lineTo(0, 844); ctx.fill();
 
-  g.corals.forEach(function (c) { column(c.x, c.top, c.top + GAP); });
+  g.corals.forEach(function (c) { column(c.x, c.top, c.top + c.gap, coralColor(c.pct)); });
   seabed();
 
   var tilt = g.mode === 'over' ? 110 : Math.max(-18, Math.min(30, g.v / 18));
@@ -263,5 +278,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__bloop = { state: function () { return { mode: g.mode, score: g.score, y: g.y, corals: g.corals, best: best }; }, tap: function () { tapAt(-1, -1); } };
+window.__bloop = { level: levelFor, state: function () { return { mode: g.mode, score: g.score, y: g.y, corals: g.corals, best: best }; }, tap: function () { tapAt(-1, -1); } };
 })();
